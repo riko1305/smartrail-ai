@@ -1,0 +1,39 @@
+#Realtime loop
+loop every Δ seconds:
+  ingest current state S from data feeds
+  pred = GNN.predict(S)   # ETAs + delay distributions
+  cp_plan = CP_SAT.solve(S, pred, time_budget=2s)
+  rl_action = RL_policy.act(S, pred)
+  # Evaluate candidate actions by simulation
+  sim_cp = simulator.simulate(cp_plan, horizon=H_sim, replicates=R)
+  sim_rl = simulator.simulate(rl_action, horizon=H_sim, replicates=R)
+  chosen = selector.choose(sim_cp, sim_rl)  # best expected KPI
+  explain = generate_counterfactuals(chosen, alternatives=[cp_plan, rl_action])
+  present_to_controller(chosen, explain)
+  if controller.overrides:
+     log override, apply selected action
+  apply_action_to_TMS(chosen)  # via API
+  append_audit_log(S, chosen, explanations)
+end loop
+
+#CP-SAR FORMATION
+# Variables:
+start[t]  # time when train t enters section
+platform[t] # platform assigned if stopping
+
+# Constraints:
+for each pair (i,j) sharing block:
+  start[j] >= start[i] + min_headway(i,j)  OR  start[i] >= start[j] + min_headway(j,i)
+
+for each train t:
+  start[t] >= ETA_current[t]   # cannot start earlier than current ETA
+
+# Platform uniqueness:
+for any two trains stopping:
+  if platform[i]==platform[j]:
+     nonoverlap of dwell intervals
+
+# Objective:
+minimize sum(weight[t] * max(0, start[t] - scheduled_start[t]))
+
+# Solve with OR-Tools CP-SAT with time_limit = 2000 ms, return best feasible solution
